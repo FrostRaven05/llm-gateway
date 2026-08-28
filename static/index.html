@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LLM Gateway 学习客户端</title>
+  <style>
+    body { max-width: 780px; margin: 48px auto; padding: 0 20px; font: 16px/1.6 system-ui; color: #152238; }
+    textarea, select, button { width: 100%; box-sizing: border-box; margin: 8px 0; padding: 12px; }
+    textarea { min-height: 120px; } button { background: #1769e0; color: white; border: 0; border-radius: 8px; cursor: pointer; }
+    pre { min-height: 160px; padding: 16px; background: #f4f7fb; white-space: pre-wrap; border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <h1>LLM Gateway</h1>
+  <select id="model"><option>smart</option><option>deepseek-v4-pro</option><option>deepseek-v4-flash</option></select>
+  <textarea id="prompt" placeholder="输入问题"></textarea>
+  <button id="send">流式发送</button>
+  <pre id="output"></pre>
+  <script>
+    document.querySelector('#send').onclick = async () => {
+      const output = document.querySelector('#output'); output.textContent = '';
+      const response = await fetch('/v1/chat/completions', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({model: document.querySelector('#model').value, stream: true, messages: [{role: 'user', content: document.querySelector('#prompt').value}]})});
+      const reader = response.body.getReader(), decoder = new TextDecoder(); let buffer = '';
+      while (true) { const {value, done} = await reader.read(); if (done) break; buffer += decoder.decode(value, {stream: true}); const blocks = buffer.split('\n\n'); buffer = blocks.pop(); for (const block of blocks) { const line = block.split('\n').find(x => x.startsWith('data: ')); if (!line || line === 'data: [DONE]') continue; const item = JSON.parse(line.slice(6)); if (item.error) output.textContent += `\n[${item.error.code}] ${item.error.message}`; else if (item.choices) output.textContent += item.choices[0].delta.content || ''; } }
+    };
+  </script>
+</body>
+</html>
