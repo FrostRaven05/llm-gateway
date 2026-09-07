@@ -15,6 +15,10 @@ from app.store import SQLiteStore
 
 
 class AgentLoop:
+    """Phase-one teaching fixture. Not mounted by build_app(); phase-two uses pi-agent.
+
+    This direct-handler demo is retained for the original regression tests only.
+    """
     def __init__(
         self,
         gateway: GatewayService,

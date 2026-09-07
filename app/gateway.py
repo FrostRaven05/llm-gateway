@@ -50,13 +50,14 @@ class GatewayService:
         trace_id = f"trace_{uuid.uuid4().hex}"
         messages, prompt_meta = self._messages(request)
         schema = self._schema(request.response_format)
-        routes = self.router.candidates(request.model, stream=False, structured=schema is not None)
+        routes = self.router.candidates(request.model, stream=False, structured=schema is not None, tools=bool(request.tools))
+        attempt_limit = min(self.max_attempts, request.attempt_limit or self.max_attempts)
         attempts = 0
         route_index = 0
         failures_on_route = 0
         last_error: GatewayError | None = None
 
-        while attempts < self.max_attempts:
+        while attempts < attempt_limit:
             route = routes[route_index]
             attempts += 1
             model_request = self._model_request(request, route, messages)
@@ -73,7 +74,7 @@ class GatewayService:
                             status_code=422,
                             retryable=True,
                         )
-                        if attempts >= self.max_attempts:
+                        if attempts >= attempt_limit:
                             raise last_error
                         messages = [*messages, Message(role="assistant", content=result.text), Message(
                             role="system",
@@ -101,10 +102,11 @@ class GatewayService:
                     content=result.text,
                     usage=result.usage,
                     finish_reason=result.finish_reason,
+                    tool_calls=result.tool_calls,
                 )
             except GatewayError as exc:
                 last_error = exc
-                if not exc.retryable or attempts >= self.max_attempts:
+                if not exc.retryable or attempts >= attempt_limit:
                     break
                 failures_on_route += 1
                 if failures_on_route >= 2 and route_index < len(routes) - 1:
@@ -129,6 +131,8 @@ class GatewayService:
         raise last_error
 
     async def stream(self, request: ChatRequest) -> AsyncIterator[ProviderEvent]:
+        if request.tools:
+            raise GatewayError("tool_stream_unsupported", "Use non-streaming tool calls for this gateway", status_code=400)
         await self.limiter.acquire(request.model)
         started = time.perf_counter()
         trace_id = f"trace_{uuid.uuid4().hex}"
@@ -267,6 +271,8 @@ class GatewayService:
             temperature=request.temperature,
             max_tokens=request.max_tokens,
             response_format=request.response_format,
+            tools=request.tools,
+            tool_choice=request.tool_choice,
         )
 
     @staticmethod

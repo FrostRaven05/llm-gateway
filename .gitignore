@@ -8,3 +8,10 @@ prompts/
 gateway.db
 verify.db
 .env
+node_modules/
+.venv/
+.python-deps/
+.agent-state/
+*.db-wal
+*.db-shm
+*.egg-info/

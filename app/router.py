@@ -26,10 +26,12 @@ class Router:
     def __init__(self, routes: list[ModelRoute]) -> None:
         self.routes = routes
 
-    def candidates(self, model: str, *, stream: bool, structured: bool) -> list[ModelRoute]:
+    def candidates(self, model: str, *, stream: bool, structured: bool, tools: bool = False) -> list[ModelRoute]:
         required = {"stream"} if stream else set()
         if structured:
             required.add("structured_output")
+        if tools:
+            required.add("tools")
         candidates = [
             route
             for route in self.routes

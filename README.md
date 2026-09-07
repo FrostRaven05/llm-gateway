@@ -1,25 +1,29 @@
-# 阶段一作业：LLM 统一模型调用服务
+# LLM Gateway 与 Agent 工具调用基础设施
 
-本项目实现了一个可离线验收的多协议 LLM Gateway。系统对上提供统一的 OpenAI-compatible Chat Completions 接口，对下通过 Adapter 分别连接 **OpenAI Responses API** 与 **Anthropic Messages API**，并集中处理模型路由、Streaming、Structured Output、Prompt 版本、重试与 Fallback、限流和调用观测。
+Agent 架构、启动步骤及运行说明见 [PHASE2.md](PHASE2.md)。使用真实 Pi 依赖驱动 Agent，所有启用的工具经过统一 Runtime。
+
+默认应用已关闭旧版的 `/v1/runs` 演示执行入口；Agent 使用 `pi-agent` CLI 创建、审批、恢复和查看 Run。普通模型 API 与相关回归测试保留。
+
+本项目实现了一个可离线运行的多协议 LLM Gateway。系统对上提供统一的 OpenAI-compatible Chat Completions 接口，对下通过 Adapter 分别连接 **OpenAI Responses API** 与 **Anthropic Messages API**，并集中处理模型路由、Streaming、Structured Output、Prompt 版本、重试与 Fallback、限流和调用观测。
 
 默认启用 Demo 模式，不需要模型密钥即可启动服务和运行全部自动化测试；切换为真实模式后，可以接入满足相应协议的真实供应商端点。
 
-## 一、作业完成情况
+## 一、主要功能
 
-| 作业要求 | 完成情况 | 主要实现 | 验收证据 |
-|---|---|---|---|
-| 统一抽象层 | 已完成 | `StreamingModel`、`Message`、`ModelRequest`、`ModelResult`、`ProviderEvent` | `tests/test_adapters.py` |
-| 两种不同 API 协议 | 已完成 | OpenAI Responses Adapter、Anthropic Messages Adapter | 两个协议转换测试 |
-| 按 `model` 动态路由 | 已完成 | 逻辑模型、能力过滤、优先级候选路由 | `tests/test_gateway.py` |
-| 普通模型调用 | 已完成 | `POST /v1/chat/completions` | `tests/test_api.py` |
-| Streaming | 已完成 | SSE 增量转发、Usage 和完成/失败事件 | 流顺序和 `[DONE]` 测试 |
-| Structured Output | 已完成 | 原生约束、本地 JSON Schema 再校验、有限修复 | 结构化修复测试、协议测试 |
-| Prompt 版本管理 | 已完成 | 模板存储、严格变量替换、版本和 Hash | `tests/test_prompt_registry.py` |
-| Token 与延迟观测 | 已完成 | input/output/cached/reasoning Token、Cost、TTFT、总延迟 | Trace 记录测试 |
-| 有限重试与 Fallback | 已完成 | 错误分类、指数退避和 jitter、共享最多 3 次预算 | 故障注入测试 |
-| 按模型独立限流 | 已完成 | 滑动窗口限流，超限返回 429 | 限流测试 |
-| Streaming Agent Gateway | 已完成 | `RunEvent`、Run Store、Agent Loop、类型化 `ToolCall`、订阅、取消、Checkpoint | Agent、SSE 和取消测试 |
-| Web 与 CLI 客户端 | 已完成 | 浏览器页面和命令行入口 | 本地启动验证 |
+| 功能 | 主要实现 | 验证方式 |
+|---|---|---|
+| 统一抽象层 | `StreamingModel`、`Message`、`ModelRequest`、`ModelResult`、`ProviderEvent` | `tests/test_adapters.py` |
+| 两种不同 API 协议 | OpenAI Responses Adapter、Anthropic Messages Adapter | 两个协议转换测试 |
+| 按 `model` 动态路由 | 逻辑模型、能力过滤、优先级候选路由 | `tests/test_gateway.py` |
+| 普通模型调用 | `POST /v1/chat/completions` | `tests/test_api.py` |
+| Streaming | SSE 增量转发、Usage 和完成/失败事件 | 流顺序和 `[DONE]` 测试 |
+| Structured Output | 原生约束、本地 JSON Schema 再校验、有限修复 | 结构化修复测试、协议测试 |
+| Prompt 版本管理 | 模板存储、严格变量替换、版本和 Hash | `tests/test_prompt_registry.py` |
+| Token 与延迟观测 | input/output/cached/reasoning Token、Cost、TTFT、总延迟 | Trace 记录测试 |
+| 有限重试与 Fallback | 错误分类、指数退避和 jitter、共享最多 3 次预算 | 故障注入测试 |
+| 按模型独立限流 | 滑动窗口限流，超限返回 429 | 限流测试 |
+| Streaming Agent Gateway | `RunEvent`、Run Store、Agent Loop、类型化 `ToolCall`、订阅、取消、Checkpoint | Agent、SSE 和取消测试 |
+| Web 与 CLI 客户端 | 浏览器页面和命令行入口 | 本地启动验证 |
 
 ## 二、设计目标
 
@@ -139,7 +143,7 @@ ModelResult / ProviderEvent（统一结果）
 Windows PowerShell：
 
 ```powershell
-cd C:\Project\学习\llm-gateway
+cd D:\课程\llm-gateway
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 ```
@@ -176,7 +180,7 @@ Demo 模式使用确定性的离线 Adapter：
 
 > Demo 模式用于验证协议转换、路由和失败语义，不代表两家真实供应商已经成功连通。
 
-## 七、curl 验收示例
+## 七、API 调用示例
 
 以下示例适用于 Git Bash/Linux/macOS；Windows PowerShell 可将 `curl` 替换成 `curl.exe`。
 
@@ -216,7 +220,7 @@ curl -N http://127.0.0.1:8000/v1/chat/completions \
   -d '{"model":"smart","stream":true,"messages":[{"role":"user","content":"分三点解释 SSE"}]}'
 ```
 
-验收点：
+预期行为：
 
 - 返回多个 `data:` 增量帧；
 - 包含 Usage 帧；
@@ -251,7 +255,7 @@ curl -s http://127.0.0.1:8000/v1/chat/completions \
 curl -s http://127.0.0.1:8000/v1/traces/TRACE_ID
 ```
 
-验收点：Trace 中包含 Prompt 名称、版本和内容 Hash，而不记录密钥。
+预期行为：Trace 中包含 Prompt 名称、版本和内容 Hash，而不记录密钥。
 
 ### 6. Agent Run、事件订阅与取消
 
@@ -303,9 +307,9 @@ curl -X DELETE http://127.0.0.1:8000/v1/runs/RUN_ID
 
 测试完全使用 Fake Adapter 与 `httpx.MockTransport`，不会访问真实供应商，也不会消耗模型额度。
 
-### 自动证据矩阵
+### 测试覆盖
 
-| 验收点 | 测试 |
+| 预期行为 | 测试 |
 |---|---|
 | OpenAI Responses 请求/响应翻译 | `test_openai_responses_adapter_translates_and_normalizes` |
 | Anthropic System Message 转换 | `test_anthropic_messages_adapter_moves_system_to_top_level` |
@@ -345,9 +349,9 @@ $env:DEEPSEEK_V4_FLASH_MODEL="real-messages-model-id"
 注意：
 
 - 供应商端点必须真实支持所配置的协议；
-- 课程逻辑模型名不等于供应商真实模型 ID；
+- 逻辑模型名不等于供应商真实模型 ID；
 - 密钥只进入 Gateway 进程环境，不放进请求、日志或源码；
-- 真实验收应保存两种协议的脱敏 Trace，不能用 Demo 结果代替真实连通证据。
+- 真实环境验证应保存两种协议的脱敏 Trace，不能用 Demo 结果代替真实连通证据。
 
 ## 十、关键工程边界
 
@@ -397,18 +401,8 @@ llm-gateway/
 
 ## 十二、已知限制与后续改进
 
-- Demo Adapter 用于离线验收，不代表真实供应商已连通。
+- Demo Adapter 用于离线验证，不代表真实供应商已连通。
 - 限流器是单进程内存实现，多副本部署需要迁移到 Redis 等共享存储。
-- SQLite 适合课程作业和单机验证，高并发环境应替换为 PostgreSQL 或专用观测存储。
+- SQLite 适合本地开发和单机验证，高并发环境应替换为 PostgreSQL 或专用观测存储。
 - Agent 已使用类型化 `ToolCall` 校验通用调用信封；生产实现仍应为每个工具增加独立参数 Schema、权限和幂等控制。
 - 取消已传播到本地异步 Task；真实 Provider 长连接还应验证下游 HTTP 连接是否及时关闭。
-
-## 十三、提交说明
-
-建议提交时包含：
-
-1. 当前完整源码；
-2. 本 README；
-3. `python verify.py` 的通过结果；
-4. Demo 模式的 curl 截图或输出；
-5. 若完成真实接入，再附两种协议脱敏后的 Trace，明确区分 Demo 证据和真实调用证据。

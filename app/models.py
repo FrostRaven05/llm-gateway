@@ -8,8 +8,10 @@ from pydantic import BaseModel, Field
 
 class Message(BaseModel):
     role: Literal["system", "user", "assistant", "tool"]
-    content: str
+    content: str | None = ""
     name: str | None = None
+    tool_call_id: str | None = None
+    tool_calls: list[dict[str, Any]] | None = None
 
 
 class PromptReference(BaseModel):
@@ -28,6 +30,9 @@ class ChatRequest(BaseModel):
     prompt: PromptReference | None = None
     run_id: str | None = None
     step_id: str | None = None
+    tools: list[dict[str, Any]] | None = None
+    tool_choice: str | dict[str, Any] | None = None
+    attempt_limit: int | None = Field(default=None, ge=1, le=3)
 
 
 class ModelRequest(BaseModel):
@@ -36,6 +41,8 @@ class ModelRequest(BaseModel):
     temperature: float
     max_tokens: int
     response_format: dict[str, Any] | None = None
+    tools: list[dict[str, Any]] | None = None
+    tool_choice: str | dict[str, Any] | None = None
 
 
 class Usage(BaseModel):
@@ -51,6 +58,7 @@ class ModelResult(BaseModel):
     usage: Usage = Field(default_factory=Usage)
     provider_request_id: str | None = None
     finish_reason: str = "stop"
+    tool_calls: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class GatewayResponse(BaseModel):
@@ -61,6 +69,7 @@ class GatewayResponse(BaseModel):
     content: str
     usage: Usage
     finish_reason: str = "stop"
+    tool_calls: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class ProviderEvent(BaseModel):

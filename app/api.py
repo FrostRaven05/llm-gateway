@@ -4,6 +4,8 @@ import asyncio
 import json
 import time
 import uuid
+import os
+import secrets
 from pathlib import Path
 from typing import Any
 
@@ -33,12 +35,22 @@ def create_app(
     app = FastAPI(title="Learning LLM Gateway", version="0.1.0")
     app.state.run_tasks = {}
 
+    @app.middleware("http")
+    async def gateway_auth(request: Request, call_next):
+        token = os.getenv("GATEWAY_ACCESS_TOKEN")
+        if token and request.url.path.startswith("/v1/"):
+            if not secrets.compare_digest(request.headers.get("authorization", ""), f"Bearer {token}"):
+                return JSONResponse(status_code=401, content={"error": {"code": "unauthorized"}})
+        return await call_next(request)
+
     @app.exception_handler(GatewayError)
     async def gateway_error_handler(_: Request, exc: GatewayError):
         return JSONResponse(status_code=exc.status_code, content=exc.as_dict())
 
     @app.post("/v1/chat/completions")
     async def chat(body: ChatRequest, request: Request):
+        if body.stream and body.tools:
+            raise GatewayError("tool_stream_unsupported", "Use non-streaming tool calls for this gateway", status_code=400)
         if body.stream:
             return StreamingResponse(_chat_stream(gateway, body, request), media_type="text/event-stream")
         response = await gateway.complete(body)
@@ -52,7 +64,8 @@ def create_app(
             "choices": [
                 {
                     "index": 0,
-                    "message": {"role": "assistant", "content": response.content},
+                    "message": {"role": "assistant", "content": response.content,
+                                **({"tool_calls": response.tool_calls} if response.tool_calls else {})},
                     "finish_reason": response.finish_reason,
                 }
             ],
